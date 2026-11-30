@@ -7,6 +7,7 @@ Markdown→Notionブロック / Notionブロック→テキスト の機械的�
   markdown_to_blocks(markdown_text, max_blocks=None)   見出し・箇条書き・番号付き・引用・表・段落をブロックにする
   table_block(header_cells, body_rows)                 表ブロックを組み立てる
   heading_block(text, level=3)                         見出しブロックを組み立てる
+  file_upload_block(upload_id, content_type, caption="")   上げたファイルを image / file ブロックにする
   text_to_paragraph_blocks(text, max_len=1900)         段落ブロックに分けて組み立てる
   inline_rich_text(text, max_len=1900)                 `**太字**` を解釈して rich_text 配列にする
 
@@ -144,6 +145,16 @@ def heading_block(text, level=3):
         "type": btype,
         btype: {"rich_text": inline_rich_text(text)},
     }
+
+
+def file_upload_block(upload_id, content_type, caption=""):
+    """notion_client.upload_file で上げたファイルを、本文のブロックにする。
+    画像は image ブロック、それ以外は file ブロックにする。"""
+    btype = "image" if (content_type or "").startswith("image/") else "file"
+    data = {"type": "file_upload", "file_upload": {"id": upload_id}}
+    if caption:
+        data["caption"] = inline_rich_text(caption)
+    return {"object": "block", "type": btype, btype: data}
 
 
 def _simple_block(btype, text):

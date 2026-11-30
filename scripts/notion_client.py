@@ -14,7 +14,8 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
   get_data_source(ds_id)                         GET /data_sources/{id}(スキーマ取得)
   select_options(ds_id, prop_name)               select/multi_selectの選択肢名のリスト
   get_block_children(block_id, recursive=True)   GET /blocks/{id}/children(再帰で children を埋め込む)
-  append_block_children(block_id, children)      PATCH /blocks/{id}/children(CHILDREN_LIMIT 件以内)
+  append_block_children(block_id, children, after=None)   PATCH /blocks/{id}/children(CHILDREN_LIMIT 件以内。after の直後に差し込める)
+  upload_file(path)                              POST /file_uploads と send。ローカルのファイルを上げ、file_upload のIDを返す
   update_block(block_id, body)                   PATCH /blocks/{id}
   get_comments(block_id, recursive=False)        GET /comments?block_id=(未解決のみ。recursive=True で本文の全ブロックを辿る)
   create_comment(body)                           POST /comments(スレッドへの返信・ページ/ブロックへのコメント)
@@ -32,7 +33,7 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
   data_source_id_from_url(url, force_reload=False)   DBのページURLを data source ID に解決する
   EnvDataSources(prefix, keys)                   `<PREFIX>_DB_<KEY>_URL` を data source ID に解決する遅延辞書
 
-定数: CHILDREN_LIMIT(1リクエストで追記できるブロック数の上限)
+定数: CHILDREN_LIMIT(1リクエストで追記できるブロック数の上限)・UPLOAD_SINGLE_PART_LIMIT(1回の送信で上げられる大きさの上限)
 例外: NotionError(基底)・NotionAuthError・NotionAPIError
 
 このモジュールが一手に引き受けるもの（他スキルで再実装しないこと）:
@@ -333,9 +334,10 @@ def get_block_children(block_id, recursive=True):
     return children
 
 
-def append_block_children(block_id, children):
+def append_block_children(block_id, children, after=None):
     """PATCH /blocks/{id}/children。既存ページの末尾に本文ブロックを追記する。
 
+    after にブロックIDを渡すと、末尾ではなくそのブロックの直後に、children を順に差し込む。
     childrenは CHILDREN_LIMIT 件以内で渡すこと。超過は分割せず ValueError にする
     (何件ずつ・どこで区切るかは呼び出し側の判断のため、ここで勝手に決めない)。
     """
@@ -344,7 +346,62 @@ def append_block_children(block_id, children):
             f"children must be <= {CHILDREN_LIMIT} per request (got {len(children)}). "
             "Split on the caller side."
         )
-    return notion_request("PATCH", f"/blocks/{block_id}/children", {"children": children})
+    body = {"children": children}
+    if after:
+        body["after"] = after
+    return notion_request("PATCH", f"/blocks/{block_id}/children", body)
+
+
+# 1回の送信でアップロードできるファイルの大きさの上限(Notion APIの single_part の上限)。
+# これを超えるファイルは multi_part の手順が要るが、ここでは扱わず ValueError にする。
+UPLOAD_SINGLE_PART_LIMIT = 20 * 1024 * 1024
+
+
+def upload_file(path):
+    """POST /file_uploads → POST /file_uploads/{id}/send。ローカルのファイルを Notion に上げる。
+
+    返り値は {"id": file_upload のID, "content_type": MIMEタイプ, "filename": ファイル名}。
+    ブロックにするには notion_blocks.file_upload_block に渡し、append_block_children で差し込む。
+    上げたファイルは、1時間以内にブロックやプロパティに結ばないと消える(Notion APIの仕様)。
+    """
+    import mimetypes
+    import uuid
+
+    filename = os.path.basename(path)
+    size = os.path.getsize(path)
+    if size > UPLOAD_SINGLE_PART_LIMIT:
+        raise ValueError(
+            f"{filename} is {size} bytes, over the single-part limit "
+            f"{UPLOAD_SINGLE_PART_LIMIT}. Multi-part upload is not supported."
+        )
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    created = notion_request("POST", "/file_uploads",
+                             {"filename": filename, "content_type": content_type})
+
+    with open(path, "rb") as f:
+        data = f.read()
+    boundary = uuid.uuid4().hex
+    quoted = filename.replace('"', "%22")
+    payload = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{quoted}"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n"
+    ).encode("utf-8") + data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    path_send = f"/file_uploads/{created['id']}/send"
+    req = urllib.request.Request(f"{API_BASE}{path_send}", data=payload, method="POST")
+    req.add_header("Authorization", f"Bearer {load_token()}")
+    req.add_header("Notion-Version", NOTION_VERSION)
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    _throttle()
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            sent = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise NotionAPIError(e.code, "POST", path_send,
+                             e.read().decode("utf-8", errors="replace")) from None
+    if sent.get("status") != "uploaded":
+        raise NotionError(f"{filename} のアップロードが完了しませんでした: status={sent.get('status')}")
+    return {"id": created["id"], "content_type": content_type, "filename": filename}
 
 
 def update_block(block_id, body):
