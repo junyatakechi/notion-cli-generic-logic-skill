@@ -2,7 +2,7 @@
 name: notion-cli-generic-logic-skill
 description: "文脈: Notion。種類: 一般的な業務知識。使う場面: 名前で指名されたときだけ使い、会話の内容からは選ばない。"
 metadata:
-  skill-version: "0.3.33"
+  skill-version: "0.3.34"
   design-name: "人の判断を切り出すAgent Skillsの設計"
   design-version: "6.0.1"
   design-url: "https://zenn.dev/jayt/articles/agent-skills-judgment-extraction"
@@ -17,7 +17,7 @@ metadata:
 | 列の説明と改名 | 列の説明を書く・列を改名する（括弧付きの名前を含む）とき、どの経路で何を送るか | [column-description.md](references/column-description.md) | — | — |
 | 新しいデータベース | DBを作るとき、何を付け、何を画面で直すか | [new-database.md](references/new-database.md) | — | — |
 | 改名の副作用 | データソースやリレーションを改名するとき、何が黙って変わるか | [rename-side-effects.md](references/rename-side-effects.md) | — | — |
-| APIでできないこと | 数式・ロールアップ・グループ化などを作るとき、APIで作れるか、画面で作るしかないか | [api-limits.md](references/api-limits.md) | — | — |
+| APIでできないこと | 数式・ロールアップ・グループ化・ブロックの位置などを作る・変えるとき、APIでできるか、画面で行うしかないか | [api-limits.md](references/api-limits.md) | — | — |
 | MCPで本文を書くときのリンク化 | 公式MCPでページ本文を書くとき、頼んでいないリンクができるのをどう防ぐか | [mcp-autolink.md](references/mcp-autolink.md) | — | — |
 | MCPで本文を書くときの崩れ | 公式MCPで本文を書く・書き替えるとき、表のセル・強調・置き換え・差し込む位置で崩れないよう、どう書くか | [mcp-write-pitfalls.md](references/mcp-write-pitfalls.md) | — | — |
 | コメントの扱い | コメントに関わる作業をするとき・コメントの付いた表の行や列を増減させるとき、コメントをどう取り、誰に、どの経路で返信し、スレッドをどう守るか | [comments.md](references/comments.md) | `access-route.md` | — |
