@@ -41,10 +41,10 @@
 
 ### 4. 取得はRESTが既定
 
-取得はRESTが既定。 公式MCPを使うのは、効率を重視するよう頼まれたときだけ。「効率重視で」「急いで」「手早く」のように、速さや手数の少なさを頼まれた場合が当たる。迷ったらRESTにする。 ページが大きいことを理由に、頼まれていないのにMCPへ切り替えない。
+取得はRESTで行う。 「効率重視で」「急いで」「手早く」のように、速さや手数の少なさを頼まれても、ページが大きくても、公式MCPの `notion-get-comments` に切り替えない。公式MCPで取得するのは、RESTの設定が無いときだけ（→ [RESTと公式MCPの使い分け](access-route.md)）。
 
 1. （原因）2026-09-17から取得はMCPで行っていたが、RESTを既定へ戻した。（発生日：2026-09-29）
-2. （根拠）スキルの本分はREST APIへの薄いアクセスにあり、MCPは速さが要る場面の例外にとどめるため。（決定日：2026-09-29）
+2. （根拠）指示者が、Notionを読み書きするときはRESTを優先し、公式MCPはAPIの設定が無いときとAPIでできない操作だけに使うよう指示し、効率を重視するよう頼まれたときの例外も外した。（決定日：2026-12-03）
 
 ### 5. 返信するのは、最後のコメントが指示者のスレッドだけ
 
@@ -114,7 +114,7 @@ APIでできることと、できないことは次のとおり。
 
 | 材料 | 種類 | 必須 | 形 | 無いとき |
 |---|---|---|---|---|
-| 頼まれたこと（拾うだけか、返信までか、効率を重視するか） | 指示の値 | ○ | 文章 | 拾うだけとして扱う |
+| 頼まれたこと（拾うだけか、返信までか） | 指示の値 | ○ | 文章 | 拾うだけとして扱う |
 | 指示者のID | 対象の値 | | 公式MCPの `notion-get-users(user_id="self")` で取る | 返信する相手を絞れない。返信は頼まれても行わず、その旨を伝える |
 
 ## 計算
@@ -132,11 +132,11 @@ APIでできることと、できないことは次のとおり。
 | MCP `notion-fetch(include_discussions=true)` | 使わない（→ 答え方の9） |
 | MCP `notion-fetch` の本文の `discussion-urls` 属性 | 除けない。コメントの根拠にしない（→ 答え方の3） |
 
-公式MCPを使うのは下の2つだけで、どれもRESTでは代わりが効かない。
+公式MCPを使うのは下の2つだけ。
 
 | 場面 | 使うMCPのツール | RESTで済ませない理由 |
 |---|---|---|
-| **コメントの取得で、効率を重視するよう頼まれたとき** | `notion-get-comments` | RESTはブロック単位でしか返さず、ページ全体ではブロック数ぶん問い合わせる（228ブロックで約2分） |
+| コメントの取得で、RESTの設定が無いとき | `notion-get-comments` | RESTの道具が使えない（→ [RESTと公式MCPの使い分け](access-route.md)） |
 | 返信するスレッドを絞るため、指示者のIDを知るとき | `notion-get-users(user_id="self")` | RESTのトークンはIntegrationなので、`GET /users/me` はbotを返す |
 
 ### 答え方4：未解決スレッドを取る（既定）：REST `GET /comments`
@@ -166,7 +166,7 @@ comments = get_comments(page_id, recursive=True)
   `notion_request("GET", f"/blocks/{block_id}")` で対象ブロックを取り、`notion_blocks.block_to_lines`
   で本文を読む。範囲まで要るならMCPの `text-context`（→ 下の MCP の節）
 
-### 答え方4：未解決スレッドを取る（効率を重視するよう頼まれたとき）：MCP `notion-get-comments`
+### 答え方4：未解決スレッドを取る（RESTの設定が無いとき）：MCP `notion-get-comments`
 
 ```
 notion-get-comments(page_id="<page ID>", include_all_blocks=true)
