@@ -2,7 +2,7 @@
 name: notion-cli-generic-logic-skill
 description: "文脈: Notion。種類: 一般的な業務知識。使う場面: 名前で指名されたときだけ使い、会話の内容からは選ばない。"
 metadata:
-  skill-version: "0.3.35"
+  skill-version: "0.3.36"
   design-name: "人の判断を切り出すAgent Skillsの設計"
   design-version: "6.0.1"
   design-url: "https://zenn.dev/jayt/articles/agent-skills-judgment-extraction"
@@ -69,6 +69,7 @@ create_page({"parent": {"data_source_id": ds_id}, "properties": {...}})
 | `<skill-dir>/scripts/create_page.sh <body.json>` | ページを作成する |
 | `<skill-dir>/scripts/update_page.sh <page_id> <body.json>` | ページのプロパティを更新する・アーカイブする |
 | `<skill-dir>/scripts/update_block.sh <block_id> <body.json>` | ブロックを更新する（本文の既存の行を書き換える） |
+| `uv run <skill-dir>/scripts/list_workspaces.py` | トークンごとに、APIが返すワークスペース名と、その名前から作るキーを出す |
 
 # このスキルの設計上の決まりごと
 

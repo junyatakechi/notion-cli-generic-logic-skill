@@ -32,6 +32,7 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
   load_token(force_reload=False)                 いま最初に試すトークンを返す
   token_key(workspace=None)                      ワークスペース名から `.env` のキー名を作る(None なら NOTION_TOKEN)
   use_workspace(name)                            最初に試すワークスペースを選ぶ(None で既定に戻す)
+  list_workspaces()                              トークンごとに、APIが返すワークスペース名と、その名前から作るキーを返す
   page_id_from_url(url)                          ページURLからIDをダッシュ付きで取る
   data_source_id_from_url(url, force_reload=False)   DBのページURLを data source ID に解決する
   EnvDataSources(prefix, keys)                   `<PREFIX>_DB_<KEY>_URL` を data source ID に解決する遅延辞書
@@ -151,7 +152,8 @@ def load_env(force_reload=False):
 
 # Internal Integration のトークンはワークスペースごとに1つ。
 #   NOTION_TOKEN           … 既定のワークスペース
-#   NOTION_TOKEN_<名前>    … ほかのワークスペース。<名前> はURL `/p/<ワークスペース名>/` を大文字にし、英数字以外を _ にしたもの
+#   NOTION_TOKEN_<名前>    … ほかのワークスペース。<名前> は、APIが返すワークスペース名(GET /users/me の
+#                            bot.workspace_name)を大文字にし、英数字以外を _ にしたもの。list_workspaces() で確かめられる
 # 最初に試すワークスペースは、環境変数 NOTION_WORKSPACE か use_workspace() で選ぶ。
 # NOTION_WORKSPACE は `.env` からは読まない(`.env` はプロジェクトのスキルで共有するので、
 # そこに書くと、すべての呼び出しの既定が変わってしまう)。
@@ -224,6 +226,22 @@ def load_tokens(force_reload=False):
 def load_token(force_reload=False):
     """いま最初に試すトークンを返す。"""
     return load_tokens(force_reload)[0][1]
+
+
+def list_workspaces():
+    """トークンごとに、APIが返すワークスペース名(GET /users/me の bot.workspace_name)と、
+    その名前から作るキーを返す。
+    [{"キー": ..., "ワークスペース名": ..., "名前から作るキー": ..., "Integration": ...}]
+    `/users/me` が返すのは、人のユーザーではなく、トークンの持ち主のbot(Integration)。
+    既定の NOTION_TOKEN は、「名前から作るキー」と違っていてよい。"""
+    out = []
+    for key, token in load_tokens():
+        me = _request_with_token(token, "GET", "/users/me", None, 60)
+        name = (me.get("bot") or {}).get("workspace_name")
+        out.append({"キー": key, "ワークスペース名": name,
+                    "名前から作るキー": token_key(name) if name else None,
+                    "Integration": me.get("name")})
+    return out
 
 
 # ---------------------------------------------------------------- リクエスト
