@@ -2,7 +2,7 @@
 name: notion-cli-generic-logic-skill
 description: "文脈: Notion。種類: 一般的な業務知識。使う場面: 名前で指名されたときだけ使い、会話の内容からは選ばない。"
 metadata:
-  skill-version: "0.3.34"
+  skill-version: "0.3.35"
   design-name: "人の判断を切り出すAgent Skillsの設計"
   design-version: "6.0.1"
   design-url: "https://zenn.dev/jayt/articles/agent-skills-judgment-extraction"
@@ -26,6 +26,7 @@ metadata:
 | APIの呼び方 | Notionを読み書きするコードを書くとき、どの入口から呼び、何を呼び出し側で書かないか | [client-usage.md](references/client-usage.md) | — | — |
 | Markdownからブロックへの変換 | `markdown_to_blocks` に本文を渡すとき、表と強調をどう書くか | [markdown-to-blocks.md](references/markdown-to-blocks.md) | — | — |
 | 書き込んだあとの確かめ方 | ページを作った・本文を書いたあと、何を確かめ、崩れていたらどう直すか | [write-verification.md](references/write-verification.md) | — | — |
+| 複数のワークスペース | 既定とは別のワークスペースのページを読み書きするとき、どのトークンを使い、どう選ぶか | [workspaces.md](references/workspaces.md) | — | — |
 | 設定の不足 | 道具が `NotionAuthError`・404・403 を返したとき、公式MCPのツールが見つからないとき、どの設定の不足によるものか | [missing-setup.md](references/missing-setup.md) | — | — |
 
 # 手続きに使う道具
@@ -53,12 +54,12 @@ create_page({"parent": {"data_source_id": ds_id}, "properties": {...}})
 | 例外 | 意味 |
 |---|---|
 | `NotionError` | 基底。スクリプトはこれを捕まえる |
-| `NotionAuthError` | `NOTION_TOKEN` が環境変数にも起動フォルダの `.env` にも無い |
+| `NotionAuthError` | トークン（`NOTION_TOKEN`・`NOTION_TOKEN_<ワークスペース名>`）が環境変数にも起動フォルダの `.env` にも無い。または、選んだワークスペースのキーが無い |
 | `NotionAPIError` | APIがエラーを返した。`.status` にHTTPステータス |
 
 ## シェルから起動するスクリプト
 
-プロジェクトのフォルダから `<skill-dir>/scripts/...` の形で起動し、スキルのフォルダへ cd しない。`NOTION_TOKEN` は環境変数、無ければ起動フォルダの `.env` から読む。結果はJSONで標準出力に出し、HTTPエラーのときは標準エラーに内容を出して0以外で終わる。
+プロジェクトのフォルダから `<skill-dir>/scripts/...` の形で起動し、スキルのフォルダへ cd しない。トークン（`NOTION_TOKEN`・`NOTION_TOKEN_<ワークスペース名>`）は環境変数、無ければ起動フォルダの `.env` から読む。最初に試すワークスペースは、環境変数 `NOTION_WORKSPACE` で選ぶ。結果はJSONで標準出力に出し、HTTPエラーのときは標準エラーに内容を出して0以外で終わる。
 
 | スクリプト | 中身 |
 |---|---|

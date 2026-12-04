@@ -28,7 +28,10 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
 環境と識別子:
   env_file_path()                                起動フォルダの `.env` のパス
   load_env(force_reload=False)                   `.env` を dict で返す(同じキーの環境変数が優先)
-  load_token(force_reload=False)                 NOTION_TOKEN を読む(プロセス内でキャッシュ)
+  load_tokens(force_reload=False)                トークンを [(キー, トークン)] で、試す順に返す(プロセス内でキャッシュ)
+  load_token(force_reload=False)                 いま最初に試すトークンを返す
+  token_key(workspace=None)                      ワークスペース名から `.env` のキー名を作る(None なら NOTION_TOKEN)
+  use_workspace(name)                            最初に試すワークスペースを選ぶ(None で既定に戻す)
   page_id_from_url(url)                          ページURLからIDをダッシュ付きで取る
   data_source_id_from_url(url, force_reload=False)   DBのページURLを data source ID に解決する
   EnvDataSources(prefix, keys)                   `<PREFIX>_DB_<KEY>_URL` を data source ID に解決する遅延辞書
@@ -38,6 +41,7 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
 
 このモジュールが一手に引き受けるもの（他スキルで再実装しないこと）:
   - 認証トークンの読み込みとキャッシュ
+  - **ワークスペースごとのトークンの使い分け**(404なら、ほかのワークスペースのトークンで試す)
   - APIのベースURLとバージョン
   - レート制限（リクエスト間隔の調整）
   - **一時的な失敗の再試行**（429・5xx・タイムアウト・接続断）
@@ -49,6 +53,7 @@ importの仕方は SKILL.md の「手続きに使う道具」にある(ここに
 import json
 import os
 import random
+import re as _re
 import socket
 import sys
 import time
@@ -91,18 +96,24 @@ class NotionError(RuntimeError):
 
 
 class NotionAuthError(NotionError):
-    """NOTION_TOKEN が環境変数にも起動フォルダの `.env` にも無い。"""
+    """トークンが1つも環境変数にも起動フォルダの `.env` にも無い。
+    または、選んだワークスペースのキー(`NOTION_TOKEN_<名前>`)が無い。"""
 
 
 class NotionAPIError(NotionError):
-    """Notion APIがエラーを返した。`status` にHTTPステータスが入る。"""
+    """Notion APIがエラーを返した。`status` にHTTPステータスが入る。
+    `tried_keys` には、試したトークンのキー名が試した順に入る。"""
 
-    def __init__(self, status, method, path, detail):
-        super().__init__(f"Notion API returned HTTP {status} on {method} {path}\n{detail}")
+    def __init__(self, status, method, path, detail, tried_keys=()):
+        message = f"Notion API returned HTTP {status} on {method} {path}\n{detail}"
+        if status == 404 and len(tried_keys) > 1:
+            message += f"\nTried tokens: {', '.join(tried_keys)}"
+        super().__init__(message)
         self.status = status
         self.method = method
         self.path = path
         self.detail = detail
+        self.tried_keys = tuple(tried_keys)
 
 
 # ---------------------------------------------------------------- 環境
@@ -138,27 +149,81 @@ def load_env(force_reload=False):
 
 # ---------------------------------------------------------------- 認証
 
-_token_cache = None
+# Internal Integration のトークンはワークスペースごとに1つ。
+#   NOTION_TOKEN           … 既定のワークスペース
+#   NOTION_TOKEN_<名前>    … ほかのワークスペース。<名前> はURL `/p/<ワークスペース名>/` を大文字にし、英数字以外を _ にしたもの
+# 最初に試すワークスペースは、環境変数 NOTION_WORKSPACE か use_workspace() で選ぶ。
+# NOTION_WORKSPACE は `.env` からは読まない(`.env` はプロジェクトのスキルで共有するので、
+# そこに書くと、すべての呼び出しの既定が変わってしまう)。
+TOKEN_KEY = "NOTION_TOKEN"
+WORKSPACE_ENV = "NOTION_WORKSPACE"
+
+_token_cache = None   # [(キー, トークン)] の基本の順
+_workspace = None     # use_workspace() で選んだワークスペース
+_preferred = None     # 直前に通ったトークンのキー。次はこれから試す
+
+
+def token_key(workspace=None):
+    """ワークスペース名から `.env` のキー名を作る。None か空なら `NOTION_TOKEN`。"""
+    if not workspace:
+        return TOKEN_KEY
+    return f"{TOKEN_KEY}_" + _re.sub(r"[^0-9A-Z]", "_", workspace.strip().upper())
+
+
+def use_workspace(name):
+    """最初に試すワークスペースを選ぶ。None で、環境変数 NOTION_WORKSPACE か既定に戻す。
+    選んだワークスペースのキーが無ければ、その場で NotionAuthError を送出する。"""
+    global _workspace, _token_cache, _preferred
+    _workspace = name or None
+    _token_cache = None
+    _preferred = None
+    load_tokens()
+
+
+def load_tokens(force_reload=False):
+    """トークンを [(キー, トークン)] で、試す順に返す。一度読んだらプロセス内でキャッシュする。
+
+    順は、選んだワークスペース(無ければ NOTION_TOKEN)、NOTION_TOKEN、残りをキー名の順。
+    直前に通ったトークンがあれば、それを先頭に出す。
+    毎リクエストでファイルを読み直すと、数百件の投入で無駄なI/Oが積み上がるため、キャッシュする。
+    """
+    global _token_cache, _preferred
+    if _token_cache is None or force_reload:
+        env = load_env(force_reload)
+        found = {}
+        for k, v in env.items():
+            if k == TOKEN_KEY or _re.fullmatch(rf"{TOKEN_KEY}_[0-9A-Za-z_]+", k):
+                v = (v or "").strip().strip('"').strip("'")
+                if v:
+                    found[k] = v
+        if not found:
+            raise NotionAuthError(
+                f"No Notion token is set ({TOKEN_KEY} or {TOKEN_KEY}_<WORKSPACE>, "
+                f"neither in the environment nor in {env_file_path()})\n"
+                "See the セットアップ section of notion-cli-generic-logic-skill/README.md."
+            )
+        workspace = _workspace or os.environ.get(WORKSPACE_ENV, "").strip() or None
+        first = token_key(workspace)
+        if workspace and first not in found:
+            raise NotionAuthError(
+                f"{first} is not set for workspace '{workspace}' "
+                f"(neither in the environment nor in {env_file_path()})\n"
+                "See the セットアップ section of notion-cli-generic-logic-skill/README.md."
+            )
+        order = [k for k in (first, TOKEN_KEY) if k in found]
+        order = list(dict.fromkeys(order)) + sorted(k for k in found if k not in order)
+        _token_cache = [(k, found[k]) for k in order]
+        _preferred = None
+    tokens = _token_cache
+    if _preferred:
+        tokens = ([t for t in tokens if t[0] == _preferred]
+                  + [t for t in tokens if t[0] != _preferred])
+    return tokens
 
 
 def load_token(force_reload=False):
-    """トークンを読み込む。一度読んだらプロセス内でキャッシュする。
-
-    毎リクエストでファイルを読み直すと、数百件の投入で無駄なI/Oが積み上がるため。
-    """
-    global _token_cache
-    if _token_cache is not None and not force_reload:
-        return _token_cache
-
-    token = (load_env(force_reload).get("NOTION_TOKEN") or "").strip().strip('"').strip("'")
-    if not token:
-        raise NotionAuthError(
-            f"NOTION_TOKEN is not set (neither in the environment nor in {env_file_path()})\n"
-            "See the セットアップ section of notion-cli-generic-logic-skill/README.md."
-        )
-
-    _token_cache = token
-    return token
+    """いま最初に試すトークンを返す。"""
+    return load_tokens(force_reload)[0][1]
 
 
 # ---------------------------------------------------------------- リクエスト
@@ -199,8 +264,29 @@ def notion_request(method, path, body=None, timeout=60):
     レート制限と**一時的な失敗の再試行**はこの関数が面倒を見るので、呼び出し側で
     sleepもリトライもしないこと。再試行しても駄目だった場合と、再試行しても意味が
     ない失敗(400・404など)は `NotionAPIError` を送出する。
+
+    404 が返ったら、ほかのワークスペースのトークンで順に試す(同じトークンでは再試行しない)。
+    IDはワークスペースをまたいで重ならず、404 では何も書かれないので、試しても別の所を
+    書き替えることはない。すべて 404 なら、試したキーを添えて送出する。404 以外の失敗は
+    その場で送出する。通ったトークンは、次の呼び出しで最初に試す。
     """
-    token = load_token()
+    global _preferred
+    tokens = load_tokens()
+    tried = []
+    for key, token in tokens:
+        tried.append(key)
+        try:
+            result = _request_with_token(token, method, path, body, timeout)
+        except NotionAPIError as e:
+            if e.status == 404 and len(tried) < len(tokens):
+                continue
+            raise NotionAPIError(e.status, method, path, e.detail, tried) from None
+        _preferred = key
+        return result
+
+
+def _request_with_token(token, method, path, body, timeout):
+    """1つのトークンで呼び出し、一時的な失敗を再試行する。"""
     url = f"{API_BASE}{path}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
     last = None
@@ -363,6 +449,8 @@ def upload_file(path):
     返り値は {"id": file_upload のID, "content_type": MIMEタイプ, "filename": ファイル名}。
     ブロックにするには notion_blocks.file_upload_block に渡し、append_block_children で差し込む。
     上げたファイルは、1時間以内にブロックやプロパティに結ばないと消える(Notion APIの仕様)。
+    上げる先のページを持たないので、404 でワークスペースを見分けられない。いま最初に試す
+    トークン(use_workspace で選んだもの、または直前に通ったもの)で上げる。
     """
     import mimetypes
     import uuid
@@ -440,7 +528,6 @@ def create_comment(body):
 # 器(DB)と文書のURLは固有の値なので、文書にもスキルにも書かず起動フォルダの `.env` が持つ。
 # URLから保存先固有の識別子(data source ID)への
 # 解決は横断スキルの機構なのでここに置く。
-import re as _re
 from collections.abc import Mapping as _Mapping
 
 _DS_BY_DB = {}
