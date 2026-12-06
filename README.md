@@ -13,11 +13,13 @@ Notion が黙って値を壊す落とし穴とその避け方、コメントの�
 
 ## インストール
 
-プロジェクトのフォルダで、`.agents/skills/` にクローンする。
+プロジェクトのフォルダで、Claude Code では `.claude/skills/` に、Codex では `.agents/skills/` にクローンする。
 
 ```bash
-git clone https://github.com/junyatakechi/notion-cli-generic-logic-skill.git .agents/skills/notion-cli-generic-logic-skill
+git clone https://github.com/junyatakechi/notion-cli-generic-logic-skill.git .claude/skills/notion-cli-generic-logic-skill
 ```
+
+Codex では、`.claude/skills/` を `.agents/skills/` に替えてクローンする。
 
 ## セットアップ
 
