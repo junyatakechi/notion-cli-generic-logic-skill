@@ -19,8 +19,6 @@ Notion が黙って値を壊す落とし穴とその避け方、コメントの�
 git clone https://github.com/junyatakechi/notion-cli-generic-logic-skill.git .claude/skills/notion-cli-generic-logic-skill
 ```
 
-Codex では、`.claude/skills/` を `.agents/skills/` に替えてクローンする。
-
 ## セットアップ
 
 ### Pythonとuvを入れる
