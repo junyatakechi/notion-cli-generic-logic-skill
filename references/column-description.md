@@ -12,9 +12,10 @@
 
 ### 1. 列の説明は、RESTの `PATCH` で書く
 
-列の説明は、DDLでは書けない。REST の `PATCH /data_sources/{id}` を使う。 DDLの `ALTER COLUMN ... SET` で書くと、データソース自体の説明になる。
+列の説明は、REST の `PATCH /data_sources/{id}` で書く。公式MCPのDDLで列を足すときは、`ADD COLUMN` に `COMMENT` を付けて、列と一緒に書く。すでにある列の説明を、DDLの `ALTER COLUMN ... SET` に `description` を渡して書かない。データソース自体の説明になる。
 
-1. （原因）`notion-update-data-source` のDDLに列の説明を書く構文は無い。`ALTER COLUMN ... SET` に `description` を渡すと、列ではなくデータソース自体の説明になる。3列へ書き込んで確認した。（発生日：2026-09-03）
+1. （原因）`notion-update-data-source` の `ALTER COLUMN ... SET` に `description` を渡すと、列ではなくデータソース自体の説明になった。3列へ書き込んで確認した。（発生日：2026-09-03）
+2. （知見）`notion-update-data-source` の `ADD COLUMN ... COMMENT '<説明>'` で、足した数値の列に説明が付いた。数値のほかの型と、すでにある列への `COMMENT` は確かめていない。（実測：2026-12-08〜2026-12-08・2件）
 
 ### 2. その列の型オブジェクトを同送する
 
@@ -48,7 +49,7 @@
 
 ### 6. リレーション列の説明は、画面で書く
 
-リレーション列の説明は、Notionの画面で書く。 どちらの経路でも書けない。
+リレーション列の説明は、Notionの画面で書く。 REST の `PATCH` では書けない。DDLの `COMMENT` で書けるかは、確かめていない。
 
 1. （原因）`description` を付ける `PATCH` は、rich_text・title・number・selectでは効くが、リレーション列では黙って無視される（型オブジェクトを同送しても成功レスポンスが返り、読み直すと `None` のまま）。`description` だけを送ると、型オブジェクトが無いので400になる。2つのリレーション列で確認した。（発生日：2026-09-07）
 
@@ -73,6 +74,8 @@
 ## 道具
 
 `get_data_source`（現在の型オブジェクトの読み出し）・`notion_request("PATCH", f"/data_sources/{id}", ...)`。
+
+答え方1：公式MCPで列を足すときは、`notion-update-data-source` の `statements` に `ADD COLUMN "値段" NUMBER FORMAT 'yen' COMMENT '1点あたりの値段'` の形で渡す。
 
 答え方1・2・5：
 
