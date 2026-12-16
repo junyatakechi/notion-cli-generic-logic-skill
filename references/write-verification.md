@@ -22,6 +22,10 @@
 
 崩れていたら、ページを作り直さず、同じページのブロックを差し替える。
 
+### 4. 本文を書いたら、Markdownの記号が文字として残っていないかを確かめる
+
+本文を書いたら、子ブロックと表の行の rich_text を平文にして、`](`・`` ` ``・`**` などのMarkdownの記号が残っていないかを確かめる。ブロックの種類と数が合っていても、リンク・コード・強調が記号のまま入っていることがある。
+
 ## 判断定数
 
 なし
@@ -53,4 +57,5 @@ print(Counter(k["type"] for k in kids))
 ```
 
 - 答え方3：`notion_client.notion_request("DELETE", f"/blocks/{block_id}")` で子ブロックを消してから、`append_block_children` で入れ直す。`notion_request` のパスは先頭のスラッシュが要る。
+- 答え方4：`notion_blocks.rich_text_to_plain` で平文にして探す。表の行は、`table` ブロックの子を `get_block_children` で取って、セルごとに見る。
 - 道具の呼び方は、[APIの呼び方](client-usage.md)に従う。
