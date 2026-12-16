@@ -2,7 +2,7 @@
 name: notion-cli-generic-logic-skill
 description: "文脈: Notion。種類: 一般的な業務知識。使う場面: 名前で指名されたときだけ使い、会話の内容からは選ばない。"
 metadata:
-  skill-version: "0.3.45"
+  skill-version: "0.3.46"
   design-name: "人の判断を切り出すAgent Skillsの設計"
   design-version: "9.0.0"
   design-url: "https://app.notion.com/p/3eaf2fd6925e8102b86fee3b6b3dd5a3"
@@ -24,7 +24,7 @@ metadata:
 | 語彙DBのキャッシュ | 語彙DBを処理の中で引くとき、どう読むか | [vocabulary-cache.md](references/vocabulary-cache.md) | — | — |
 | RESTと公式MCPの使い分け | Notionを読み書きするとき、REST APIと公式MCPのどちらを使うか | [access-route.md](references/access-route.md) | `api-limits.md`・`missing-setup.md` | — |
 | APIの呼び方 | Notionを読み書きするコードを書くとき、どの入口から呼び、何を呼び出し側で書かないか | [client-usage.md](references/client-usage.md) | — | — |
-| Markdownからブロックへの変換 | `markdown_to_blocks` に本文を渡すとき、表と強調をどう書くか | [markdown-to-blocks.md](references/markdown-to-blocks.md) | — | — |
+| Markdownからブロックへの変換 | `markdown_to_blocks` に本文を渡すとき、表と強調をどう書き、変換できない記法をどう書き込むか | [markdown-to-blocks.md](references/markdown-to-blocks.md) | — | — |
 | 書き込んだあとの確かめ方 | ページを作った・本文を書いたあと、何を確かめ、崩れていたらどう直すか | [write-verification.md](references/write-verification.md) | — | — |
 | 複数のワークスペース | 既定とは別のワークスペースのページを読み書きするとき、どのトークンを使い、どう選ぶか | [workspaces.md](references/workspaces.md) | — | — |
 | 設定の不足 | 道具が `NotionAuthError`・404・403 を返したとき、公式MCPのツールが見つからないとき、どの設定の不足によるものか | [missing-setup.md](references/missing-setup.md) | — | — |
